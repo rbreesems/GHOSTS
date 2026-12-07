@@ -235,58 +235,33 @@ public class Mqtt(Timeline entireTimeline, TimelineHandler timelineHandler, Canc
         Stopwatch swExecutionTime = Stopwatch.StartNew();
         while (swExecutionTime.ElapsedMilliseconds < _executionTime)
         {
-            foreach (var timelineEvent in Handler.TimeLineEvents)
+            Token.ThrowIfCancellationRequested();
+            WorkingHours.Is(Handler);
+            waitTime = Jitter.JitterFactorDelay(_messageDelay, _jitterFactor);
+            if (Token.WaitHandle.WaitOne(waitTime )) Token.ThrowIfCancellationRequested();
+            if (_executionProbability < _random.Next(0, 100))
             {
-                Token.ThrowIfCancellationRequested();
-                WorkingHours.Is(Handler);
-
-                if (timelineEvent.DelayBeforeActual > 0){
-                    waitTime = timelineEvent.DelayBeforeActual;
-                    if (Token.WaitHandle.WaitOne(waitTime )) Token.ThrowIfCancellationRequested();
-                }
-
-                _log.Trace($"MQTT Command: {timelineEvent.Command} with delay after of {timelineEvent.DelayAfterActual}");
-
-                switch (timelineEvent.Command)
-                {
-                    case "random":
-                        if (_executionProbability < _random.Next(0, 100))
-                        {
-                            _log.Trace("MQTT:: Choice skipped due to execution probability");
-                            waitTime = Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, _jitterFactor);
-                            if (Token.WaitHandle.WaitOne(waitTime)) Token.ThrowIfCancellationRequested();
-                            continue;
-                        }
-                        var payload = GenerateMqttMessage();
-
-                        // Build the MQTT application message
-                        var message = new MqttApplicationMessageBuilder()
-                            .WithTopic(_publishTopic)
-                            .WithPayload(payload)
-                            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
-                            .WithRetainFlag(false)
-                            .Build();
-
-                        // Publish synchronously
-                        mqttClient.PublishAsync(message, cancellationToken)
-                            .GetAwaiter()
-                            .GetResult();
-                        _log.Trace($"MQTT:: Published message: {payload}");
-                        
-                        waitTime = Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, _jitterFactor);
-                        if (Token.WaitHandle.WaitOne(waitTime)) Token.ThrowIfCancellationRequested();
-                        break;
-                }
-
-                if (timelineEvent.DelayAfterActual > 0) {
-                    waitTime = Jitter.JitterFactorDelay(timelineEvent.DelayAfterActual, _jitterFactor);
-                    if (Token.WaitHandle.WaitOne(waitTime)) Token.ThrowIfCancellationRequested();
-                }
-            
+                _log.Trace("MQTT:: Choice skipped due to execution probability");
+                continue;
             }
+            var payload = GenerateMqttMessage();
+
+            // Build the MQTT application message
+            var message = new MqttApplicationMessageBuilder()
+                .WithTopic(_publishTopic)
+                .WithPayload(payload)
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .WithRetainFlag(false)
+                .Build();
+
+            // Publish synchronously
+            mqttClient.PublishAsync(message, cancellationToken)
+                .GetAwaiter()
+                .GetResult();
+            _log.Trace($"MQTT:: Published message: {payload}");
+
         }
         try {
-
             // Disconnect cleanly
             mqttClient.DisconnectAsync().GetAwaiter().GetResult();
             _log.Info($"MQTT:: Successful disconnection from broker {_targetIP} on port {_targetPort}");

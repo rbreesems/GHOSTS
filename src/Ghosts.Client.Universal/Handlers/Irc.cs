@@ -269,6 +269,7 @@ public class Irc(Timeline entireTimeline, TimelineHandler timelineHandler, Cance
             // wait a maximum of 30 seconds for connection
             while (true)
             {
+                WorkingHours.Is(Handler);
                 // exit conditions
                 if (!hasJoined && swExecutionTime.ElapsedMilliseconds > 30000)
                 {
